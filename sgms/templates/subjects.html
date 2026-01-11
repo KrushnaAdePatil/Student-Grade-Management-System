@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Subjects &amp; Credits | GradePulse SGMS{% endblock %}
+{% block page_title %}Subjects &amp; Grading Weights{% endblock %}
+{% block page_subtitle %}Configure curriculum courses, credit weights, maximum marks, and passing thresholds{% endblock %}
+
+{% block topbar_actions %}
+  <button type="button" class="btn btn-primary" onclick="openAddSubjectModal()">+ Add Subject</button>
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Subject Name</th>
+            <th>Department</th>
+            <th>Credits</th>
+            <th>Max Marks</th>
+            <th>Passing Marks</th>
+            <th>Class Average</th>
+            <th>Pass Rate</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sub in subjects %}
+            {% set st = stats_by_subject.get(sub.id) %}
+            <tr>
+              <td><code>{{ sub.subject_code }}</code></td>
+              <td><strong>{{ sub.subject_name }}</strong></td>
+              <td>{{ sub.department }}</td>
+              <td class="num">{{ "%.1f"|format(sub.credits) }}</td>
+              <td class="num">{{ "%.0f"|format(sub.max_marks) }}</td>
+              <td class="num">{{ "%.0f"|format(sub.passing_marks) }}</td>
+              <td class="num">
+                {% if st %}
+                  {{ "%.1f"|format(st.average_marks) }} ({{ "%.1f"|format(st.average_percentage) }}%)
+                {% else %}
+                  <span style="color:var(--text-muted);">No entries</span>
+                {% endif %}
+              </td>
+              <td class="num">
+                {% if st %}
+                  <span class="badge {% if st.pass_rate >= 75 %}badge-pass{% else %}badge-grade-c{% endif %}">{{ "%.1f"|format(st.pass_rate) }}%</span>
+                {% else %}
+                  -
+                {% endif %}
+              </td>
+              <td>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-sm btn-secondary" onclick='openEditSubjectModal({{ sub|tojson }})'>Edit</button>
+                  <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteSubject({{ sub.id }}, {{ sub.subject_name|tojson }})">Delete</button>
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="9" class="empty-state">No subjects configured yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Subject Modal -->
+  <div class="modal-backdrop" id="subjectModal">
+    <div class="modal-dialog" style="max-width:520px;">
+      <div class="modal-header">
+        <h3 id="subjectModalTitle">Add Subject</h3>
+        <button type="button" class="modal-close" onclick="closeModal('subjectModal')">&times;</button>
+      </div>
+      <form id="subjectForm">
+        <div class="modal-body">
+          <div id="subjectFormError" class="alert alert-error" style="display:none;"></div>
+          <input type="hidden" id="subjectIdField" />
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="subjectCodeField">Subject Code *</label>
+              <input class="input" id="subjectCodeField" placeholder="e.g. CS305" required />
+            </div>
+            <div class="form-group">
+              <label for="subjectDeptField">Department</label>
+              <input class="input" id="subjectDeptField" placeholder="Computer Science" />
+            </div>
+            <div class="form-group full">
+              <label for="subjectNameField">Subject Name *</label>
+              <input class="input" id="subjectNameField" placeholder="e.g. Computer Networks" required />
+            </div>
+            <div class="form-group">
+              <label for="subjectMaxField">Maximum Marks *</label>
+              <input class="input" type="number" step="1" min="1" id="subjectMaxField" value="100" required />
+            </div>
+            <div class="form-group">
+              <label for="subjectPassField">Passing Marks *</label>
+              <input class="input" type="number" step="1" min="0" id="subjectPassField" value="40" required />
+            </div>
+            <div class="form-group">
+              <label for="subjectCreditsField">Credit Weight *</label>
+              <input class="input" type="number" step="0.5" min="0.5" id="subjectCreditsField" value="3" required />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('subjectModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Subject</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Report Card - {{ student.roll_number }} | GradePulse SGMS{% endblock %}
+{% block page_title %}Official Performance Report Card{% endblock %}
+{% block page_subtitle %}{{ student.full_name }} ({{ student.roll_number }}) &bull; {{ student.class_name }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ url_for('web.student_detail', student_id=student.id) }}" class="btn btn-secondary">&larr; Back to Profile</a>
+  <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save PDF</button>
+  <a href="{{ url_for('api.download_report_card_pdf', student_id=student.id) }}" class="btn btn-primary">Download Official PDF</a>
+{% endblock %}
+
+{% block content %}
+  <div class="report-sheet">
+    <!-- Banner -->
+    <div class="report-banner">
+      <div>
+        <h2 style="margin:0;font-size:20px;letter-spacing:-0.01em;">{{ institution_name }}</h2>
+        <div style="font-size:12.5px;color:#cbd5e1;margin-top:2px;">{{ institution_subtitle }}</div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:13px;font-weight:700;letter-spacing:0.06em;">ACADEMIC REPORT CARD</div>
+        <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">Academic Year: {{ student.academic_year }}</div>
+      </div>
+    </div>
+
+    <div class="report-body">
+      <!-- Student Info -->
+      <div class="report-meta-grid">
+        <div><strong>Student Name:</strong> {{ student.full_name }}</div>
+        <div><strong>Roll Number:</strong> {{ student.roll_number }}</div>
+        <div><strong>Class / Section:</strong> {{ student.class_name }}</div>
+        <div><strong>Department:</strong> {{ student.department }}</div>
+        <div><strong>Email:</strong> {{ student.email or 'N/A' }}</div>
+        <div><strong>Class Rank:</strong> {% if student.rank %}#{{ student.rank }} (in {{ student.class_name }}){% else %}N/A{% endif %}</div>
+        <div><strong>Guardian:</strong> {{ student.guardian_name or 'N/A' }}</div>
+        <div><strong>Academic Standing:</strong> {{ student.academic_standing }}</div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="report-kpi-strip">
+        <div class="report-kpi-item">
+          <small>Total Marks</small>
+          <strong class="num">{{ "%.0f"|format(student.total_obtained) }} / {{ "%.0f"|format(student.total_max) }}</strong>
+        </div>
+        <div class="report-kpi-item">
+          <small>Percentage</small>
+          <strong class="num">{{ "%.2f"|format(student.overall_percentage) }}%</strong>
+        </div>
+        <div class="report-kpi-item">
+          <small>GPA (4.0)</small>
+          <strong class="num">{{ "%.2f"|format(student.gpa) }}</strong>
+        </div>
+        <div class="report-kpi-item">
+          <small>GPA %</small>
+          <strong class="num">{{ "%.1f"|format(student.gpa_percentage) }}%</strong>
+        </div>
+        <div class="report-kpi-item">
+          <small>Grade</small>
+          <strong style="color:var(--primary);">{{ student.overall_grade }}</strong>
+        </div>
+        <div class="report-kpi-item">
+          <small>Final Result</small>
+          <strong style="color:{% if student.overall_status == 'Pass' %}var(--success){% else %}var(--danger){% endif %};">
+            {{ student.overall_status|upper }}
+          </strong>
+        </div>
+      </div>
+
+      <!-- Subject Marks Table -->
+      <h4 style="margin:0 0 10px;font-size:14px;">Subject-Wise Performance Summary</h4>
+      <div class="table-wrap" style="border:1px solid var(--border);border-radius:8px;margin-bottom:18px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Subject Title</th>
+              <th>Cr.</th>
+              <th>Max</th>
+              <th>Pass</th>
+              <th>Obtained</th>
+              <th>%</th>
+              <th>Grade</th>
+              <th>Pts</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sc in student.scores %}
+              <tr>
+                <td><code>{{ sc.subject_code }}</code></td>
+                <td><strong>{{ sc.subject_name }}</strong></td>
+                <td class="num">{{ "%.0f"|format(sc.credits) }}</td>
+                <td class="num">{{ "%.0f"|format(sc.max_marks) }}</td>
+                <td class="num">{{ "%.0f"|format(sc.passing_marks) }}</td>
+                <td class="num"><strong>{{ "%.1f"|format(sc.marks_obtained) }}</strong></td>
+                <td class="num">{{ "%.1f"|format(sc.percentage) }}%</td>
+                <td><strong>{{ sc.letter_grade }}</strong></td>
+                <td class="num">{{ "%.2f"|format(sc.grade_points) }}</td>
+                <td>
+                  <span class="badge {% if sc.passed %}badge-pass{% else %}badge-fail{% endif %}">{{ sc.status }}</span>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="10" class="empty-state">No subject scores recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Cohort Benchmark -->
+      <div class="report-meta-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px;">
+        <div><strong>Student Score:</strong> {{ "%.2f"|format(student.overall_percentage) }}%</div>
+        <div><strong>Class Average:</strong> {{ "%.2f"|format(cohort_stats.average_percentage) }}%</div>
+        <div><strong>Class Highest:</strong> {{ "%.2f"|format(cohort_stats.highest_percentage) }}%</div>
+        <div><strong>Class Pass Rate:</strong> {{ "%.1f"|format(cohort_stats.pass_rate) }}%</div>
+      </div>
+
+      {% if student.notes %}
+        <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
+          <strong>Administrator Remarks:</strong> {{ student.notes }}
+        </div>
+      {% endif %}
+
+      <div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;">
+        <strong>Grading Scale:</strong>
+        {% for band in grade_scale[:-1] %}
+          {{ band.grade }} (&ge;{{ band.min_pct|int }}% = {{ "%.1f"|format(band.points) }}){% if not loop.last %} &bull; {% endif %}
+        {% endfor %}
+        &bull; F (&lt;40% or Below Pass Mark = 0.0)
+      </div>
+
+      <!-- Signatures -->
+      <div class="signatures-row">
+        <div class="sig-line">Class Advisor / Examiner</div>
+        <div class="sig-line">Controller of Examinations</div>
+        <div class="sig-line">Parent / Guardian</div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ student.full_name }} | GradePulse SGMS{% endblock %}
+{% block page_title %}{{ student.full_name }}{% endblock %}
+{% block page_subtitle %}Roll No: {{ student.roll_number }} &bull; {{ student.class_name }} &bull; {{ student.department }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ url_for('web.students_page') }}" class="btn btn-secondary">&larr; All Students</a>
+  <button type="button" class="btn btn-secondary" onclick="openEditStudentModal({{ student.id }})">Edit Profile</button>
+  <a href="{{ url_for('web.report_card', student_id=student.id) }}" class="btn btn-secondary">Printable Report Card</a>
+  <a href="{{ url_for('api.download_report_card_pdf', student_id=student.id) }}" class="btn btn-primary">Download PDF</a>
+{% endblock %}
+
+{% block content %}
+  <!-- Academic Summary KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Total Marks</span></div>
+      <div class="kpi-value num">{{ "%.0f"|format(student.total_obtained) }} <span style="font-size:15px;color:#64748b;">/ {{ "%.0f"|format(student.total_max) }}</span></div>
+      <div class="kpi-foot">{{ student.subject_count }} subject(s) evaluated</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Overall Percentage</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(student.overall_percentage) }}%</div>
+      <div class="kpi-foot">Class Avg: {{ "%.2f"|format(cohort_stats.average_percentage) }}%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Weighted GPA</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(student.gpa) }} <span style="font-size:15px;color:#64748b;">/ 4.00</span></div>
+      <div class="kpi-foot">GPA Percentage: {{ "%.1f"|format(student.gpa_percentage) }}%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Overall Grade &amp; Rank</span></div>
+      <div class="kpi-value num">{{ student.overall_grade }} &bull; #{% if student.rank %}{{ student.rank }}{% else %}-{% endif %}</div>
+      <div class="kpi-foot">{{ student.academic_standing }}</div>
+    </div>
+  </div>
+
+  <!-- Profile Info & Subject Scores -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Student Profile Details</h3>
+        <p class="card-subtitle">Status: {{ student.status }} &bull; Academic Year: {{ student.academic_year }}</p>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost-danger" onclick="deleteStudent({{ student.id }}, {{ student.full_name|tojson }})">Delete Student</button>
+    </div>
+    <div class="card-body">
+      <div class="grid-3" style="margin-bottom:0;">
+        <div><strong>Email:</strong> {{ student.email or 'N/A' }}</div>
+        <div><strong>Phone:</strong> {{ student.phone or 'N/A' }}</div>
+        <div><strong>Gender:</strong> {{ student.gender }}</div>
+        <div><strong>Date of Birth:</strong> {{ student.date_of_birth or 'N/A' }}</div>
+        <div><strong>Guardian:</strong> {{ student.guardian_name or 'N/A' }}</div>
+        <div><strong>Address:</strong> {{ student.address or 'N/A' }}</div>
+      </div>
+      {% if student.notes %}
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;color:var(--text-secondary);">
+          <strong>Remarks:</strong> {{ student.notes }}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Subject-Wise Score Entries</h3>
+        <p class="card-subtitle">Add, update, or delete marks for {{ student.full_name }}</p>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <a href="{{ url_for('web.scores_page', student_id=student.id) }}" class="btn btn-sm btn-secondary">Bulk Score Matrix</a>
+        <button type="button" class="btn btn-sm btn-primary" onclick="openScoreModal({{ student.id }})">+ Add / Update Subject Mark</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Subject</th>
+            <th>Credits</th>
+            <th>Marks Obtained</th>
+            <th>Max / Pass</th>
+            <th>Percentage</th>
+            <th>Grade</th>
+            <th>Grade Pts</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sc in student.scores %}
+            <tr>
+              <td><code>{{ sc.subject_code }}</code></td>
+              <td>
+                <strong>{{ sc.subject_name }}</strong>
+                {% if sc.remarks %}
+                  <br /><span style="font-size:12px;color:var(--text-muted);">{{ sc.remarks }}</span>
+                {% endif %}
+              </td>
+              <td class="num">{{ "%.1f"|format(sc.credits) }}</td>
+              <td class="num"><strong>{{ "%.1f"|format(sc.marks_obtained) }}</strong></td>
+              <td class="num">{{ "%.0f"|format(sc.max_marks) }} / {{ "%.0f"|format(sc.passing_marks) }}</td>
+              <td class="num">{{ "%.1f"|format(sc.percentage) }}%</td>
+              <td><span class="badge {% if sc.letter_grade in ['A+','A'] %}badge-grade-a{% elif sc.letter_grade in ['B+','B'] %}badge-grade-b{% elif sc.letter_grade in ['C+','C'] %}badge-grade-c{% elif sc.letter_grade == 'D' %}badge-grade-d{% else %}badge-grade-f{% endif %}">{{ sc.letter_grade }}</span></td>
+              <td class="num">{{ "%.2f"|format(sc.grade_points) }}</td>
+              <td><span class="badge {% if sc.passed %}badge-pass{% else %}badge-fail{% endif %}">{{ sc.status }}</span></td>
+              <td>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-sm btn-secondary"
+                          onclick="openScoreModal({{ student.id }}, {{ sc.subject_id }}, {{ sc.marks_obtained }}, {{ sc.remarks|tojson }})">Edit</button>
+                  <button type="button" class="btn btn-sm btn-ghost-danger"
+                          onclick="deleteScoreEntry({{ sc.id }}, {{ sc.subject_name|tojson }})">Delete</button>
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="10" class="empty-state">No marks recorded yet. Click <strong>+ Add / Update Subject Mark</strong> to enter scores.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Score Entry Modal -->
+  <div class="modal-backdrop" id="scoreModal">
+    <div class="modal-dialog" style="max-width:460px;">
+      <div class="modal-header">
+        <h3>Add / Update Subject Mark</h3>
+        <button type="button" class="modal-close" onclick="closeModal('scoreModal')">&times;</button>
+      </div>
+      <form id="scoreForm">
+        <div class="modal-body">
+          <div id="scoreFormError" class="alert alert-error" style="display:none;"></div>
+          <input type="hidden" id="scoreStudentIdField" value="{{ student.id }}" />
+          <div class="form-group" style="margin-bottom:14px;">
+            <label for="scoreSubjectSelect">Subject *</label>
+            <select class="select" id="scoreSubjectSelect" required>
+              <option value="">-- Select Subject --</option>
+              {% for sub in subjects %}
+                <option value="{{ sub.id }}">{{ sub.subject_code }} - {{ sub.subject_name }} (Max {{ sub.max_marks|int }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:14px;">
+            <label for="scoreMarksField">Marks Obtained *</label>
+            <input class="input" type="number" step="0.5" min="0" id="scoreMarksField" required placeholder="e.g. 88.5" />
+          </div>
+          <div class="form-group">
+            <label for="scoreRemarksField">Remarks (Optional)</label>
+            <input class="input" id="scoreRemarksField" placeholder="e.g. Strong lab performance" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('scoreModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Score</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

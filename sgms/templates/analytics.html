@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Class Statistics | GradePulse SGMS{% endblock %}
+{% block page_title %}Class-Wide Statistical Analytics{% endblock %}
+{% block page_subtitle %}Cohort distribution, subject performance comparison, and merit rankings{% endblock %}
+
+{% block topbar_actions %}
+  <form method="get" action="{{ url_for('web.analytics_page') }}" class="toolbar-group">
+    <select name="class_name" class="select" onchange="this.form.submit()">
+      <option value="All" {% if selected_class == 'All' %}selected{% endif %}>All Classes</option>
+      {% for cls in classes %}
+        <option value="{{ cls }}" {% if selected_class == cls %}selected{% endif %}>{{ cls }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  <a href="{{ url_for('api.export_excel', class_name=selected_class) }}" class="btn btn-primary">Download Excel Workbook</a>
+{% endblock %}
+
+{% block content %}
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Mean Percentage</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(stats.average_percentage) }}%</div>
+      <div class="kpi-foot">Across {{ stats.evaluated_students }} evaluated students</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Median Percentage</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(stats.median_percentage) }}%</div>
+      <div class="kpi-foot">50th percentile benchmark</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Std. Deviation</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(stats.std_dev_percentage) }}%</div>
+      <div class="kpi-foot">Score spread across cohort</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Mean GPA / GPA %</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(stats.average_gpa) }}</div>
+      <div class="kpi-foot">{{ "%.1f"|format(stats.average_gpa_percentage) }}% GPA equivalent</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Cohort Pass Rate</span></div>
+      <div class="kpi-value num" style="color:var(--success);">{{ "%.1f"|format(stats.pass_rate) }}%</div>
+      <div class="kpi-foot">{{ stats.passed_students }} Pass / {{ stats.failed_students }} Fail</div>
+    </div>
+  </div>
+
+  <!-- Subject-Wise Statistical Breakdown -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Subject-Wise Analytics ({{ selected_class }})</h3>
+        <p class="card-subtitle">Mean, high/low bounds, and pass rate for every subject</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Subject Name</th>
+            <th>Evaluated</th>
+            <th>Mean Marks</th>
+            <th>Mean %</th>
+            <th>Highest</th>
+            <th>Lowest</th>
+            <th>Pass Rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sub in stats.subject_stats %}
+            <tr>
+              <td><code>{{ sub.subject_code }}</code></td>
+              <td><strong>{{ sub.subject_name }}</strong></td>
+              <td class="num">{{ sub.entries }}</td>
+              <td class="num">{{ "%.2f"|format(sub.average_marks) }} / {{ "%.0f"|format(sub.max_marks) }}</td>
+              <td class="num"><strong>{{ "%.2f"|format(sub.average_percentage) }}%</strong></td>
+              <td class="num" style="color:var(--success);">{{ "%.1f"|format(sub.highest_marks) }}</td>
+              <td class="num" style="color:var(--danger);">{{ "%.1f"|format(sub.lowest_marks) }}</td>
+              <td class="num"><span class="badge {% if sub.pass_rate >= 75 %}badge-pass{% else %}badge-grade-c{% endif %}">{{ "%.1f"|format(sub.pass_rate) }}%</span></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="8" class="empty-state">No subject data available.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Complete Ranked Merit List & Grading Scale Reference -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Complete Merit Ranking</h3>
+          <p class="card-subtitle">Ordered by Pass status, overall percentage, and GPA</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Student</th>
+              <th>Marks</th>
+              <th>%</th>
+              <th>GPA</th>
+              <th>Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in students|sort(attribute='overall_percentage', reverse=True) %}
+              <tr>
+                <td class="num"><strong>{% if s.rank %}#{{ s.rank }}{% else %}-{% endif %}</strong></td>
+                <td>
+                  <a href="{{ url_for('web.student_detail', student_id=s.id) }}"><strong>{{ s.full_name }}</strong></a>
+                  <span style="font-size:12px;color:var(--text-muted);">({{ s.roll_number }})</span>
+                </td>
+                <td class="num">{{ "%.0f"|format(s.total_obtained) }}/{{ "%.0f"|format(s.total_max) }}</td>
+                <td class="num">{{ "%.2f"|format(s.overall_percentage) }}%</td>
+                <td class="num">{{ "%.2f"|format(s.gpa) }}</td>
+                <td><span class="badge {% if s.overall_status == 'Pass' %}badge-pass{% else %}badge-fail{% endif %}">{{ s.overall_grade }}</span></td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="empty-state">No students in this cohort.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Institutional Grading Scale</h3>
+          <p class="card-subtitle">Reference table for letter grades and 4.0 GPA weights</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Percentage Band</th>
+              <th>Letter Grade</th>
+              <th>Grade Points</th>
+              <th>Classification</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for band in grade_scale %}
+              <tr>
+                <td class="num">
+                  {% if band.min_pct > 0 %}
+                    &ge; {{ "%.0f"|format(band.min_pct) }}%
+                  {% else %}
+                    &lt; 40% (or below pass mark)
+                  {% endif %}
+                </td>
+                <td><strong>{{ band.grade }}</strong></td>
+                <td class="num">{{ "%.2f"|format(band.points) }}</td>
+                <td>{{ band.remark }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}

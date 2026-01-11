@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Marks &amp; Score Entry | GradePulse SGMS{% endblock %}
+{% block page_title %}Marks &amp; Score Entry Matrix{% endblock %}
+{% block page_subtitle %}Add, update, or clear student score entries across multiple subjects at once{% endblock %}
+
+{% block topbar_actions %}
+  {% if selected_student %}
+    <a href="{{ url_for('web.student_detail', student_id=selected_student.id) }}" class="btn btn-secondary">View Profile</a>
+    <a href="{{ url_for('web.report_card', student_id=selected_student.id) }}" class="btn btn-primary">Report Card</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <form method="get" action="{{ url_for('web.scores_page') }}" class="toolbar">
+    <div class="toolbar-group">
+      <label style="font-weight:600;font-size:13px;">Class:</label>
+      <select name="class_name" class="select" onchange="this.form.submit()">
+        <option value="All" {% if selected_class == 'All' %}selected{% endif %}>All Classes</option>
+        {% for cls in classes %}
+          <option value="{{ cls }}" {% if selected_class == cls %}selected{% endif %}>{{ cls }}</option>
+        {% endfor %}
+      </select>
+
+      <label style="font-weight:600;font-size:13px;margin-left:8px;">Student:</label>
+      <select name="student_id" class="select" style="min-width:280px;" onchange="this.form.submit()">
+        {% for st in students %}
+          <option value="{{ st.id }}" {% if selected_student and selected_student.id == st.id %}selected{% endif %}>
+            {{ st.roll_number }} - {{ st.full_name }} ({{ st.class_name }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if selected_student %}
+      <div style="font-size:13px;color:var(--text-secondary);">
+        Current Overall: <strong>{{ "%.2f"|format(selected_student.overall_percentage) }}%</strong> &bull;
+        GPA: <strong>{{ "%.2f"|format(selected_student.gpa) }}</strong> &bull;
+        Grade: <strong>{{ selected_student.overall_grade }}</strong>
+      </div>
+    {% endif %}
+  </form>
+
+  {% if selected_student %}
+    {% set existing_by_sub = {} %}
+    {% for sc in selected_student.scores %}
+      {% set _ = existing_by_sub.update({sc.subject_id: sc}) %}
+    {% endfor %}
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Score Sheet: {{ selected_student.full_name }} ({{ selected_student.roll_number }})</h3>
+          <p class="card-subtitle">Enter marks for each subject below. Leave marks blank to remove an entry.</p>
+        </div>
+      </div>
+      <form id="bulkScoreForm" data-student-id="{{ selected_student.id }}">
+        <div class="card-body" style="padding:0;">
+          <div id="bulkScoreError" class="alert alert-error" style="display:none;margin:16px 20px 0;"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Subject Title</th>
+                  <th>Credits</th>
+                  <th>Pass / Max</th>
+                  <th style="width:140px;">Marks Obtained</th>
+                  <th>Preview % / Grade</th>
+                  <th>Remarks</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for sub in subjects %}
+                  {% set sc = existing_by_sub.get(sub.id) %}
+                  <tr data-subject-id="{{ sub.id }}" data-max="{{ sub.max_marks }}" data-pass="{{ sub.passing_marks }}">
+                    <td><code>{{ sub.subject_code }}</code></td>
+                    <td><strong>{{ sub.subject_name }}</strong></td>
+                    <td class="num">{{ "%.1f"|format(sub.credits) }}</td>
+                    <td class="num">{{ "%.0f"|format(sub.passing_marks) }} / {{ "%.0f"|format(sub.max_marks) }}</td>
+                    <td>
+                      <input type="number" step="0.5" min="0" max="{{ sub.max_marks }}"
+                             class="input bulk-marks-input"
+                             style="width:120px;"
+                             value="{{ sc.marks_obtained if sc else '' }}"
+                             placeholder="0 - {{ sub.max_marks|int }}"
+                             oninput="updateRowPreview(this)" />
+                    </td>
+                    <td class="preview-cell num">
+                      {% if sc %}
+                        <strong>{{ "%.1f"|format(sc.percentage) }}%</strong> &bull;
+                        <span class="badge {% if sc.passed %}badge-pass{% else %}badge-fail{% endif %}">{{ sc.letter_grade }}</span>
+                      {% else %}
+                        <span style="color:var(--text-muted);">-</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <input type="text" class="input bulk-remarks-input" style="width:100%;min-width:150px;"
+                             value="{{ sc.remarks if sc else '' }}" placeholder="Optional note" />
+                    </td>
+                    <td>
+                      {% if sc %}
+                        <button type="button" class="btn btn-sm btn-ghost-danger"
+                                onclick="deleteScoreEntry({{ sc.id }}, {{ sub.subject_name|tojson }})">Delete</button>
+                      {% else %}
+                        <span style="font-size:12px;color:var(--text-muted);">New</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">Save All Subject Marks</button>
+        </div>
+      </form>
+    </div>
+  {% else %}
+    <div class="card">
+      <div class="empty-state">
+        No students available. Please add a student profile first.
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function updateRowPreview(input) {
+    const row = input.closest("tr");
+    const cell = row.querySelector(".preview-cell");
+    const maxMarks = parseFloat(row.dataset.max);
+    const passMarks = parseFloat(row.dataset.pass);
+    const val = input.value.trim();
+    if (val === "") {
+      cell.innerHTML = '<span style="color:var(--text-muted);">-</span>';
+      return;
+    }
+    const marks = parseFloat(val);
+    if (isNaN(marks) || marks < 0 || marks > maxMarks) {
+      cell.innerHTML = '<span class="badge badge-fail">Invalid</span>';
+      return;
+    }
+    const pct = (marks / maxMarks) * 100;
+    const passed = marks >= passMarks;
+    let grade = "F";
+    if (passed) {
+      if (pct >= 90) grade = "A+";
+      else if (pct >= 80) grade = "A";
+      else if (pct >= 75) grade = "B+";
+      else if (pct >= 70) grade = "B";
+      else if (pct >= 60) grade = "C+";
+      else if (pct >= 50) grade = "C";
+      else if (pct >= 40) grade = "D";
+    }
+    const cls = passed ? "badge-pass" : "badge-fail";
+    cell.innerHTML = `<strong>${pct.toFixed(1)}%</strong> &bull; <span class="badge ${cls}">${grade}</span>`;
+  }
+</script>
+{% endblock %}

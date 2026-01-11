@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Academic Dashboard | GradePulse SGMS{% endblock %}
+{% block page_title %}Academic Overview{% endblock %}
+{% block page_subtitle %}Class-wide metrics, grade distribution, and student performance summary{% endblock %}
+
+{% block topbar_actions %}
+  <form method="get" action="{{ url_for('web.dashboard') }}" class="toolbar-group">
+    <select name="class_name" class="select" onchange="this.form.submit()" aria-label="Filter by Class">
+      <option value="All" {% if selected_class == 'All' %}selected{% endif %}>All Classes</option>
+      {% for cls in classes %}
+        <option value="{{ cls }}" {% if selected_class == cls %}selected{% endif %}>{{ cls }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  <a href="{{ url_for('api.export_excel', class_name=selected_class) }}" class="btn btn-secondary">Export Excel</a>
+  <button type="button" class="btn btn-primary" onclick="openAddStudentModal()">+ Add Student</button>
+{% endblock %}
+
+{% block content %}
+  <!-- Executive KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Total Students</span></div>
+      <div class="kpi-value num">{{ stats.total_students }}</div>
+      <div class="kpi-foot">{{ stats.evaluated_students }} evaluated &bull; {{ stats.pending_students }} pending</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Class Mean Score</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(stats.average_percentage) }}%</div>
+      <div class="kpi-foot">Median: {{ "%.2f"|format(stats.median_percentage) }}% &bull; SD: {{ "%.2f"|format(stats.std_dev_percentage) }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Average GPA</span></div>
+      <div class="kpi-value num">{{ "%.2f"|format(stats.average_gpa) }} <span style="font-size:15px;color:#64748b;">/ 4.00</span></div>
+      <div class="kpi-foot">GPA Percentage: {{ "%.1f"|format(stats.average_gpa_percentage) }}%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Pass Rate</span></div>
+      <div class="kpi-value num" style="color:var(--success);">{{ "%.1f"|format(stats.pass_rate) }}%</div>
+      <div class="kpi-foot">{{ stats.passed_students }} passed &bull; {{ stats.failed_students }} failed</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-header"><span>Score Range</span></div>
+      <div class="kpi-value num">{{ "%.1f"|format(stats.highest_percentage) }}%</div>
+      <div class="kpi-foot">Highest vs Lowest ({{ "%.1f"|format(stats.lowest_percentage) }}%)</div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Grade Distribution</h3>
+          <p class="card-subtitle">Overall letter grade breakdown ({{ selected_class }})</p>
+        </div>
+        <a href="{{ url_for('web.analytics_page', class_name=selected_class) }}" class="btn btn-sm btn-secondary">Full Analytics</a>
+      </div>
+      <div class="card-body">
+        {% set max_dist = (stats.grade_distribution.values()|list|max) or 1 %}
+        <div class="histogram">
+          {% for grade, count in stats.grade_distribution.items() %}
+            {% set bar_h = ((count / max_dist) * 115)|int if count > 0 else 4 %}
+            <div class="hist-col">
+              <div class="hist-count num">{{ count }}</div>
+              <div class="hist-bar"
+                   style="height:{{ bar_h }}px; background:{% if grade in ['A+','A'] %}#16a34a{% elif grade in ['B+','B'] %}#2563eb{% elif grade in ['C+','C'] %}#d97706{% elif grade == 'D' %}#ea580c{% else %}#dc2626{% endif %};"
+                   title="{{ grade }}: {{ count }} students"></div>
+              <div class="hist-label">{{ grade }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Subject-Wise Average Performance</h3>
+          <p class="card-subtitle">Mean percentage &amp; pass rate per course</p>
+        </div>
+        <a href="{{ url_for('web.subjects_page') }}" class="btn btn-sm btn-secondary">Manage Subjects</a>
+      </div>
+      <div class="card-body">
+        {% if stats.subject_stats %}
+          <div class="bar-chart">
+            {% for sub in stats.subject_stats %}
+              <div class="bar-row">
+                <div class="bar-label" title="{{ sub.subject_name }}">{{ sub.subject_code }} &bull; {{ sub.subject_name }}</div>
+                <div class="bar-track">
+                  <div class="bar-fill {% if sub.average_percentage >= 80 %}high{% elif sub.average_percentage >= 60 %}mid{% elif sub.average_percentage >= 40 %}low{% else %}fail{% endif %}"
+                       style="width:{{ sub.average_percentage }}%;"></div>
+                </div>
+                <div class="bar-val num">{{ "%.1f"|format(sub.average_percentage) }}%</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state">No subject scores recorded yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaderboard & Attention Required -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Top Performers</h3>
+          <p class="card-subtitle">Highest ranked students in {{ selected_class }}</p>
+        </div>
+        <a href="{{ url_for('web.students_page', class_name=selected_class) }}" class="btn btn-sm btn-secondary">View All</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Student</th>
+              <th>Class</th>
+              <th>Score %</th>
+              <th>GPA</th>
+              <th>Grade</th>
+              <th>Report</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in stats.top_performers %}
+              <tr>
+                <td class="num"><strong>#{{ s.rank }}</strong></td>
+                <td>
+                  <a href="{{ url_for('web.student_detail', student_id=s.id) }}"><strong>{{ s.full_name }}</strong></a><br />
+                  <span style="font-size:12px;color:var(--text-muted);">{{ s.roll_number }}</span>
+                </td>
+                <td>{{ s.class_name }}</td>
+                <td class="num">{{ "%.2f"|format(s.overall_percentage) }}%</td>
+                <td class="num">{{ "%.2f"|format(s.gpa) }}</td>
+                <td><span class="badge badge-grade-a">{{ s.overall_grade }}</span></td>
+                <td>
+                  <a href="{{ url_for('web.report_card', student_id=s.id) }}" class="btn btn-sm btn-secondary">Card</a>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="7" class="empty-state">No evaluated students yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Academic Support Watchlist</h3>
+          <p class="card-subtitle">Students below 55% or with failed subject(s)</p>
+        </div>
+        <a href="{{ url_for('web.scores_page', class_name=selected_class) }}" class="btn btn-sm btn-primary">Update Marks</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Class</th>
+              <th>Score %</th>
+              <th>Failed Subj.</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in stats.at_risk_students %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('web.student_detail', student_id=s.id) }}"><strong>{{ s.full_name }}</strong></a><br />
+                  <span style="font-size:12px;color:var(--text-muted);">{{ s.roll_number }}</span>
+                </td>
+                <td>{{ s.class_name }}</td>
+                <td class="num">{{ "%.2f"|format(s.overall_percentage) }}%</td>
+                <td class="num">{{ s.failed_subjects }}</td>
+                <td>
+                  <span class="badge {% if s.overall_status == 'Fail' %}badge-fail{% else %}badge-grade-c{% endif %}">
+                    {{ s.overall_status }}
+                  </span>
+                </td>
+                <td>
+                  <a href="{{ url_for('web.scores_page', student_id=s.id) }}" class="btn btn-sm btn-secondary">Edit Marks</a>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="empty-state">All evaluated students are performing above threshold.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock %}
